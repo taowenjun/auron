@@ -287,6 +287,9 @@ abstract class Shims {
       partitionLengthMap: Array[Long],
       mapId: Long): MapStatus
 
+  def addTaskPreCompletionListener(context: TaskContext, listener: () => Unit): Boolean =
+    false
+
   def shuffleManagerFor(dependency: ShuffleDependency[_, _, _]): ShuffleManager
 
   def shuffleBlockResolver(dependency: ShuffleDependency[_, _, _]): Option[ShuffleBlockResolver]
