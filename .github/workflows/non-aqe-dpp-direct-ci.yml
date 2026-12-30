@@ -1,0 +1,114 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: Non-AQE DPP direct broadcast reuse
+
+on:
+  push:
+    branches:
+      - auron-ci-non-aqe-dpp-spark33-42
+
+permissions:
+  contents: read
+
+jobs:
+  style:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        id: jdk8
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+      - uses: actions/setup-java@v5
+        id: jdk17
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: dev/vendors/setup-vendors.sh
+      - run: ./dev/reformat --check
+        env:
+          JAVA_HOME_8: ${{ steps.jdk8.outputs.java-home }}
+          JAVA_HOME_17: ${{ steps.jdk17.outputs.java-home }}
+
+  direct-reuse:
+    needs: style
+    name: Spark ${{ matrix.spark }} direct reuse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - spark: '3.3'
+            java: '8'
+            scala: '2.12'
+            paimon: true
+          - spark: '3.4'
+            java: '8'
+            scala: '2.12'
+            paimon: true
+          - spark: '3.5'
+            java: '8'
+            scala: '2.12'
+            paimon: true
+          - spark: '4.0'
+            java: '21'
+            scala: '2.13'
+            paimon: false
+          - spark: '4.1'
+            java: '21'
+            scala: '2.13'
+            paimon: false
+          - spark: '4.2'
+            java: '21'
+            scala: '2.13'
+            paimon: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Build and run the direct reuse test
+        env:
+          SPARK_LINE: ${{ matrix.spark }}
+          SCALA_LINE: ${{ matrix.scala }}
+          PAIMON: ${{ matrix.paimon }}
+        run: |
+          profiles=("-Pspark-$SPARK_LINE" "-Pscala-$SCALA_LINE" -Prelease)
+          if [[ "$PAIMON" == true ]]; then
+            module=thirdparty/auron-paimon
+            profiles+=(-Ppaimon-1.2)
+            suite=org.apache.auron.paimon.AuronPaimonV2IntegrationSuite
+          else
+            module=spark-extension-shims-spark
+            suite=org.apache.auron.AuronNonAdaptiveBroadcastReuseSuite
+          fi
+          ./build/mvn -B install -pl "$module" -am "${profiles[@]}" -DskipTests
+          ./build/mvn -B test -pl "$module" "${profiles[@]}" "-Dsuites=$suite"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dpp-spark-${{ matrix.spark }}
+          path: |
+            spark-extension-shims-spark/target/surefire-reports
+            thirdparty/auron-paimon/target/surefire-reports
