@@ -27,10 +27,12 @@ import org.apache.paimon.table.source.DataSplit
 import org.apache.spark.scheduler.{SparkListener, SparkListenerEvent}
 import org.apache.spark.sql.{DataFrame, Row}
 import org.apache.spark.sql.auron.paimon.PaimonScanSupport
-import org.apache.spark.sql.execution.SparkPlan
+import org.apache.spark.sql.catalyst.expressions.DynamicPruningExpression
+import org.apache.spark.sql.execution.{InSubqueryExec, SparkPlan, SubqueryBroadcastExec}
 import org.apache.spark.sql.execution.adaptive.{AdaptiveSparkPlanExec, QueryStageExec}
-import org.apache.spark.sql.execution.auron.plan.NativePaimonV2TableScanExec
+import org.apache.spark.sql.execution.auron.plan.{NativeBroadcastExchangeBase, NativePaimonV2TableScanExec}
 import org.apache.spark.sql.execution.datasources.v2.BatchScanExec
+import org.apache.spark.sql.execution.exchange.ReusedExchangeExec
 import org.apache.spark.sql.execution.ui.SparkListenerDriverAccumUpdates
 
 class AuronPaimonV2IntegrationSuite
@@ -488,6 +490,37 @@ class AuronPaimonV2IntegrationSuite
             }.get
             assert(scan.runtimeFilters.nonEmpty)
             assert(scan.metrics("numFiles").value == fileCount)
+            if (!aqe && !cow && key == 1) {
+              val plan = df.queryExecution.executedPlan
+              val pruningBroadcasts = scan.runtimeFilters
+                .collect { case DynamicPruningExpression(in: InSubqueryExec) =>
+                  in.plan
+                }
+                .collect { case subquery: SubqueryBroadcastExec => subquery.child }
+                .flatMap(nativeBroadcast)
+              assert(pruningBroadcasts.size == 1, plan.toString())
+              val broadcast = pruningBroadcasts.head
+              assert(nodes(plan).flatMap(nativeBroadcast).exists(_ eq broadcast), plan.toString())
+
+              val dimensionScans = nodes(broadcast).collect {
+                case dimension: NativePaimonV2TableScanExec
+                    if dimension.output.exists(_.name == "k") =>
+                  dimension
+              }
+              assert(dimensionScans.size == 1, plan.toString())
+              // The scan emits all three input rows before the native filter on k.
+              // Accumulating output rows would report six if this scan executed twice.
+              assert(dimensionScans.head.metrics("output_rows").value == 3L, plan.toString())
+
+              withSQLConf("spark.sql.exchange.reuse" -> "false") {
+                val withoutReuse = query(key)
+                checkAnswer(withoutReuse, expected)
+                val unpruned = nodes(withoutReuse.queryExecution.executedPlan).collectFirst {
+                  case n: NativePaimonV2TableScanExec if n.output.exists(_.name == "v") => n
+                }.get
+                assert(unpruned.metrics("numFiles").value == 3L)
+              }
+            }
           }
         }
       }
@@ -540,6 +573,13 @@ class AuronPaimonV2IntegrationSuite
       }
     }
   }
+
+  private def nativeBroadcast(plan: SparkPlan): Option[NativeBroadcastExchangeBase] =
+    plan match {
+      case b: NativeBroadcastExchangeBase => Some(b)
+      case r: ReusedExchangeExec => nativeBroadcast(r.child)
+      case _ => None
+    }
 
   private def nodes(plan: SparkPlan): Seq[SparkPlan] = plan match {
     case a: AdaptiveSparkPlanExec => nodes(a.executedPlan)
