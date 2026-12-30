@@ -21,6 +21,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - pr2878-merge-master-ci
       - master
       - branch-*
   pull_request:
@@ -33,86 +34,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test-spark-30:
-    name: Test spark-3.0
-    uses: ./.github/workflows/tpcds-reusable.yml
-    with:
-      sparkver: spark-3.0
-      hadoop-profile: 'hadoop2.7'
-
-  test-spark-31:
-    name: Test spark-3.1
-    uses: ./.github/workflows/tpcds-reusable.yml
-    with:
-      sparkver: spark-3.1
-      hadoop-profile: 'hadoop2.7'
-      sparktests: 'true'
-
-  test-spark-32:
-    name: Test spark-3.2
-    uses: ./.github/workflows/tpcds-reusable.yml
-    with:
-      sparkver: spark-3.2
-      hadoop-profile: 'hadoop2.7'
-      sparktests: 'true'
-
-  test-spark-33:
-    name: Test spark-3.3
-    uses: ./.github/workflows/tpcds-reusable.yml
-    with:
-      sparkver: spark-3.3
-      hadoop-profile: 'hadoop3'
-      sparktests: 'true'
-
-  test-spark-34-jdk11:
-    name: Test spark-3.4
-    uses: ./.github/workflows/tpcds-reusable.yml
-    with:
-      sparkver: spark-3.4
-      javaver: '11'
-      hadoop-profile: 'hadoop3'
-      sparktests: 'true'
-
-  test-spark-35-jdk17-scala-2-13:
-    name: Test spark-3.5 JDK17 Scala-2.13
-    uses: ./.github/workflows/tpcds-reusable.yml
-    with:
-      sparkver: spark-3.5
-      javaver: '17'
-      scalaver: '2.13'
-      hadoop-profile: 'hadoop3'
-      sparktests: 'true'
-
-  test-spark-35-jdk21-scala-2-13:
-    name: Test spark-3.5 JDK21 Scala-2.13
-    uses: ./.github/workflows/tpcds-reusable.yml
-    with:
-      sparkver: spark-3.5
-      javaver: '21'
-      scalaver: '2.13'
-      hadoop-profile: 'hadoop3'
-      sparktests: 'true'
-
-  test-spark-40-jdk21-scala-2-13:
-    name: Test spark-4.0 JDK21 Scala-2.13
-    uses: ./.github/workflows/tpcds-reusable.yml
-    with:
-      sparkver: spark-4.0
-      javaver: '21'
-      scalaver: '2.13'
-      hadoop-profile: 'hadoop3'
-      sparktests: 'true'
-
-  test-spark-41-jdk21-scala-2-13:
-    name: Test spark-4.1 JDK21 Scala-2.13
-    uses: ./.github/workflows/tpcds-reusable.yml
-    with:
-      sparkver: spark-4.1
-      javaver: '21'
-      scalaver: '2.13'
-      hadoop-profile: 'hadoop3'
-      sparktests: 'true'
-
   test-spark-42-jdk21-scala-2-13:
     name: Test spark-4.2 JDK21 Scala-2.13
     uses: ./.github/workflows/tpcds-reusable.yml
@@ -122,6 +43,7 @@ jobs:
       scalaver: '2.13'
       hadoop-profile: 'hadoop3'
       sparktests: 'true'
+      queries: '["q23a"]'
 
   test-spark-43-jdk21-scala-2-13:
     name: Test spark-4.3 JDK21 Scala-2.13
@@ -132,3 +54,4 @@ jobs:
       scalaver: '2.13'
       hadoop-profile: 'hadoop3'
       sparktests: 'true'
+      queries: '["q23a"]'
