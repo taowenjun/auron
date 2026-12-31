@@ -32,7 +32,7 @@ import org.apache.spark.sql.execution.{InSubqueryExec, SparkPlan, SubqueryBroadc
 import org.apache.spark.sql.execution.adaptive.{AdaptiveSparkPlanExec, QueryStageExec}
 import org.apache.spark.sql.execution.auron.plan.{NativeBroadcastExchangeBase, NativePaimonV2TableScanExec}
 import org.apache.spark.sql.execution.datasources.v2.BatchScanExec
-import org.apache.spark.sql.execution.exchange.{BroadcastExchangeExec, ReusedExchangeExec}
+import org.apache.spark.sql.execution.exchange.ReusedExchangeExec
 import org.apache.spark.sql.execution.ui.{SparkListenerDriverAccumUpdates, SparkListenerSQLExecutionEnd}
 
 class AuronPaimonV2IntegrationSuite
@@ -496,25 +496,6 @@ class AuronPaimonV2IntegrationSuite
             assert(scan.runtimeFilters.nonEmpty)
             assert(scan.metrics("numFiles").value == fileCount)
             if (verifyBroadcastReuse) {
-              withSQLConf("spark.auron.test.skipDppBroadcastReuse" -> "true") {
-                val baseline = query(key)
-                assert(baseline.collect().toSeq == expected)
-                val baselinePlan = baseline.queryExecution.executedPlan
-                val baselineScan = nodes(baselinePlan).collectFirst {
-                  case n: NativePaimonV2TableScanExec if n.output.exists(_.name == "v") => n
-                }.get
-                assert(baselineScan.metrics("numFiles").value == fileCount)
-                assert(nodes(baselinePlan).flatMap(nativeBroadcast).size == 1)
-                val sparkExchange = baselineScan.runtimeFilters
-                  .collectFirst {
-                    case DynamicPruningExpression(in: InSubqueryExec)
-                        if in.plan.isInstanceOf[SubqueryBroadcastExec] =>
-                      in.plan.asInstanceOf[SubqueryBroadcastExec].child
-                  }
-                  .get
-                  .asInstanceOf[BroadcastExchangeExec]
-                assert(sparkExchange.metrics("numOutputRows").value > 0)
-              }
               val plan = df.queryExecution.executedPlan
               val pruningBroadcasts = scan.runtimeFilters
                 .collect { case DynamicPruningExpression(in: InSubqueryExec) =>

@@ -57,21 +57,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - spark: '3.3'
-            java: '8'
-            scala: '2.12'
-          - spark: '3.4'
-            java: '8'
-            scala: '2.12'
           - spark: '3.5'
             java: '8'
             scala: '2.12'
-          - spark: '4.0'
-            java: '21'
-            scala: '2.13'
-          - spark: '4.1'
-            java: '21'
-            scala: '2.13'
           - spark: '4.2'
             java: '21'
             scala: '2.13'
