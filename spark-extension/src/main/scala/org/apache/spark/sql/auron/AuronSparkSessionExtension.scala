@@ -104,15 +104,7 @@ case class AuronColumnarOverrides(sparkSession: SparkSession) extends ColumnarRu
 
   override def postColumnarTransitions: Rule[SparkPlan] = new Rule[SparkPlan] {
     override def apply(plan: SparkPlan): SparkPlan = {
-      // Temporary CI control for comparing the same query before and after broadcast reuse.
-      val reused =
-        if (SQLConf.get
-            .getConfString("spark.auron.test.skipDppBroadcastReuse", "false")
-            .toBoolean) {
-          plan
-        } else {
-          AuronConverters.reuseDynamicPruningBroadcasts(plan)
-        }
+      val reused = AuronConverters.reuseDynamicPruningBroadcasts(plan)
       AuronPlanDiagnostics.publish(sparkSession, reused)
       reused
     }

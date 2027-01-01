@@ -15,12 +15,12 @@
 # limitations under the License.
 #
 
-name: Spark 4.3 non-AQE DPP direct broadcast reuse
+name: Non-AQE DPP review validation
 
 on:
   push:
     branches:
-      - auron-ci-pr2893-spark43
+      - auron-ci-pr2893-review
 
 permissions:
   contents: read
@@ -57,6 +57,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - spark: '3.3'
+            java: '8'
+            scala: '2.12'
+          - spark: '3.4'
+            java: '8'
+            scala: '2.12'
+          - spark: '3.5'
+            java: '8'
+            scala: '2.12'
+          - spark: '4.0'
+            java: '21'
+            scala: '2.13'
+          - spark: '4.1'
+            java: '21'
+            scala: '2.13'
+          - spark: '4.2'
+            java: '21'
+            scala: '2.13'
           - spark: '4.3'
             java: '21'
             scala: '2.13'
@@ -84,3 +102,26 @@ jobs:
         with:
           name: dpp-spark-${{ matrix.spark }}
           path: spark-extension-shims-spark/target/surefire-reports
+
+  paimon:
+    needs: style
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+      - name: Run Spark 3.5 Paimon integration regression
+        run: |
+          module=thirdparty/auron-paimon
+          suite=org.apache.auron.paimon.AuronPaimonV2IntegrationSuite
+          ./build/mvn -B install -pl "$module" -am -Pspark-3.5 -Pscala-2.12 -Ppaimon-1.2 -Prelease -DskipTests
+          ./build/mvn -B test -pl "$module" -Pspark-3.5 -Pscala-2.12 -Ppaimon-1.2 -Prelease "-Dsuites=$suite"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: paimon-spark-3.5
+          path: thirdparty/auron-paimon/target/surefire-reports
