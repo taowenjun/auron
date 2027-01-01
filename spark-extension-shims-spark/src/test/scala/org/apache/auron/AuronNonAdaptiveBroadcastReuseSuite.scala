@@ -17,11 +17,13 @@
 package org.apache.auron
 
 import org.apache.spark.sql.{QueryTest, Row}
+import org.apache.spark.sql.auron.Shims
 import org.apache.spark.sql.auron.join.JoinBuildSides.JoinBuildLeft
 import org.apache.spark.sql.catalyst.expressions.DynamicPruningExpression
 import org.apache.spark.sql.execution.{FileSourceScanExec, InSubqueryExec, SparkPlan, SubqueryBroadcastExec}
 import org.apache.spark.sql.execution.auron.plan.NativeBroadcastExchangeBase
 import org.apache.spark.sql.execution.exchange.ReusedExchangeExec
+import org.apache.spark.sql.execution.joins.BroadcastHashJoinExec
 import org.apache.spark.sql.execution.joins.auron.plan.NativeBroadcastJoinExec
 
 class AuronNonAdaptiveBroadcastReuseSuite extends QueryTest with BaseAuronSQLSuite {
@@ -58,13 +60,18 @@ class AuronNonAdaptiveBroadcastReuseSuite extends QueryTest with BaseAuronSQLSui
         assert(pruning.size == 1, plan.toString)
         assert(fact.metrics("numFiles").value == 1L, plan.toString)
         val partitionKey = fact.output.find(_.name == "p").get
-        val joins = plan.collect { case join: NativeBroadcastJoinExec => join }
-        val partitionJoins = joins.filter { join =>
-          val probeKeys =
-            if (join.broadcastSide == JoinBuildLeft) join.rightKeys else join.leftKeys
+        val joins = plan.collect {
+          case join: BroadcastHashJoinExec =>
+            if (Shims.get.getJoinBuildSide(join) == JoinBuildLeft) (join.rightKeys, join.left)
+            else (join.leftKeys, join.right)
+          case join: NativeBroadcastJoinExec =>
+            if (join.broadcastSide == JoinBuildLeft) (join.rightKeys, join.left)
+            else (join.leftKeys, join.right)
+        }
+        val (partitionJoins, otherJoins) = joins.partition { case (probeKeys, _) =>
           probeKeys.exists(_.references.exists(_.exprId == partitionKey.exprId))
         }
-        assert(joins.size == 2 && partitionJoins.size == 1, plan.toString)
+        assert(partitionJoins.size == 1 && otherJoins.size == 1, plan.toString)
 
         def broadcast(plan: SparkPlan): NativeBroadcastExchangeBase =
           plan
@@ -76,11 +83,8 @@ class AuronNonAdaptiveBroadcastReuseSuite extends QueryTest with BaseAuronSQLSui
             }
             .getOrElse(fail(s"Expected a native broadcast in $plan"))
 
-        def joinBroadcast(join: NativeBroadcastJoinExec): NativeBroadcastExchangeBase =
-          broadcast(if (join.broadcastSide == JoinBuildLeft) join.left else join.right)
-
-        val partitionBroadcast = joinBroadcast(partitionJoins.head)
-        val otherBroadcast = joinBroadcast(joins.find(_ ne partitionJoins.head).get)
+        val partitionBroadcast = broadcast(partitionJoins.head._2)
+        val otherBroadcast = broadcast(otherJoins.head._2)
         assert(broadcast(pruning.head) eq partitionBroadcast, plan.toString)
         assert(otherBroadcast.canonicalized != partitionBroadcast.canonicalized, plan.toString)
       }
