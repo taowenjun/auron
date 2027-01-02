@@ -77,6 +77,12 @@ jobs:
             javaver: '8'
           - sparkver: spark-4.2
             javaver: '8'
+        include:
+          - sparkver: spark-4.3
+            scalaver: '2.13'
+            javaver: '21'
+            auronver: 10.0.0-SNAPSHOT
+            runner: ubuntu-24.04-arm
 
     steps:
       - uses: actions/checkout@v7
